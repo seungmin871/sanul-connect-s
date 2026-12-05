@@ -486,11 +486,14 @@
     <script>
         const GAS_URL = "https://script.google.com/macros/s/AKfycbxw3fBlIFX1oy9HqghbiXs_VbfMMhrtjT6CXD0RAwPuekbQkrJ-qNE7X82TKBN45C7dDg/exec";
 
-        // 구글 스프레드시트 DB에서 최신 데이터 불러오기
+        // 구글 스프레드시트 DB에서 최신 데이터 불러오기 (캐시 방지 적용)
         async function loadStateFromGoogleSheet() {
             if (!GAS_URL) return;
             try {
-                const res = await fetch(GAS_URL);
+                const res = await fetch(`${GAS_URL}?t=${Date.now()}`, {
+                    method: "GET",
+                    redirect: "follow"
+                });
                 const json = await res.json();
                 if (json.status === "success" && json.state) {
                     if (json.state.submissionPeriods) state.submissionPeriods = json.state.submissionPeriods;
@@ -498,7 +501,7 @@
                     if (json.state.groups) state.groups = json.state.groups;
                     if (json.state.submissions) state.submissions = json.state.submissions;
                     if (json.state.notices) state.notices = json.state.notices;
-                    showToast("구글 데이터베이스와 최신 정보가 동기화되었습니다.", "info");
+                    showToast("구글 시트 데이터베이스와 최신 정보가 동기화되었습니다.", "info");
                     if (state.currentUser) renderMainContent();
                 }
             } catch (err) {
@@ -506,7 +509,7 @@
             }
         }
 
-        // 구글 스프레드시트 DB로 현재 상태 자동 동기화 저장하기
+        // 구글 스프레드시트 DB로 현재 상태 자동 동기화 저장하기 (CORS 차단 우회 적용)
         async function syncStateToGoogleSheet() {
             if (!GAS_URL) return;
             try {
@@ -522,6 +525,10 @@
                 };
                 await fetch(GAS_URL, {
                     method: "POST",
+                    mode: "no-cors",
+                    headers: {
+                        "Content-Type": "text/plain;charset=utf-8"
+                    },
                     body: JSON.stringify(payload)
                 });
             } catch (err) {
@@ -539,7 +546,7 @@
             return url;
         }
 
-        // 브라우저 실제 파일 다운로드 실행기 (드라이브 URL 또는 저장된 Base64/샘플 파일)
+        // 브라우저 실제 파일 다운로드 실행기
         function triggerAudioFileDownload(sub) {
             if (!sub || !sub.media || !sub.media.audioSubmitted) {
                 showToast("제출된 음원 파일이 없습니다.", "error");
@@ -548,7 +555,6 @@
 
             const fileName = sub.media.audioFileName || `${sub.teamName}_음원.mp3`;
 
-            // 1) 구글 드라이브에 업로드된 실제 파일 URL이 있는 경우 즉시 직접 다운로드
             if (sub.media.audioDriveUrl && sub.media.audioDriveUrl.trim() !== "") {
                 const directUrl = getDirectGoogleDriveDownloadUrl(sub.media.audioDriveUrl.trim());
                 const a = document.createElement("a");
@@ -563,7 +569,6 @@
                 return;
             }
 
-            // 2) 로컬/샘플 데이터인 경우 유효한 표준 MP3 무음 프레임 바이너리를 생성하여 실제 파일로 다운로드
             const sampleMp3Header = new Uint8Array([
                 0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                 0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
@@ -580,7 +585,6 @@
             showToast(`'${fileName}' 파일 다운로드를 완료했습니다.`, "success");
         }
 
-        // 제출된 전체 음원 일괄 다운로드 실행기
         function downloadAllSubmittedAudio() {
             const submittedList = state.submissions.filter(s => s.media && s.media.audioSubmitted);
             if (submittedList.length === 0) {
@@ -4245,7 +4249,7 @@
         }
 
         // =====================================================================
-        // [관리자 화면 3] 음원 수집 센터 (실제 다운로드 작동)
+        // [관리자 화면 3] 음원 수집 센터
         // =====================================================================
         function renderAdminAudio(container) {
             const audioDone = state.submissions.filter(s => s.media.audioSubmitted).length;
