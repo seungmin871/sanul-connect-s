@@ -486,7 +486,7 @@
     <script>
         const GAS_URL = "https://script.google.com/macros/s/AKfycbxw3fBlIFX1oy9HqghbiXs_VbfMMhrtjT6CXD0RAwPuekbQkrJ-qNE7X82TKBN45C7dDg/exec";
 
-        // 구글 스프레드시트 DB에서 최신 데이터 불러오기 (캐시 방지 적용)
+        // 구글 스프레드시트 DB에서 최신 데이터 불러오기
         async function loadStateFromGoogleSheet() {
             if (!GAS_URL) return;
             try {
@@ -502,14 +502,21 @@
                     if (json.state.submissions) state.submissions = json.state.submissions;
                     if (json.state.notices) state.notices = json.state.notices;
                     showToast("구글 시트 데이터베이스와 최신 정보가 동기화되었습니다.", "info");
-                    if (state.currentUser) renderMainContent();
+                    if (state.currentUser) {
+                        enterDashboard();
+                    }
+                } else if (json.status === "empty") {
+                    console.log("구글 시트 DB가 비어 있어 초기 데이터를 준비합니다.");
+                } else if (json.status === "error") {
+                    showToast("DB 불러오기 오류: " + json.message, "error");
                 }
             } catch (err) {
                 console.error("DB 불러오기 오류:", err);
+                showToast("구글 시트 연결에 실패했습니다. Apps Script 배포 권한을 확인하세요.", "error");
             }
         }
 
-        // 구글 스프레드시트 DB로 현재 상태 자동 동기화 저장하기 (CORS 차단 우회 적용)
+        // 구글 스프레드시트 DB로 현재 상태 자동 동기화 저장하기
         async function syncStateToGoogleSheet() {
             if (!GAS_URL) return;
             try {
@@ -523,16 +530,23 @@
                         notices: state.notices
                     }
                 };
-                await fetch(GAS_URL, {
+                const res = await fetch(GAS_URL, {
                     method: "POST",
-                    mode: "no-cors",
+                    redirect: "follow",
                     headers: {
                         "Content-Type": "text/plain;charset=utf-8"
                     },
                     body: JSON.stringify(payload)
                 });
+                const json = await res.json();
+                if (json.status === "success") {
+                    console.log("구글 시트 저장 완료:", json.savedAt);
+                } else {
+                    showToast("구글 시트 저장 실패: " + (json.message || "오류"), "error");
+                }
             } catch (err) {
                 console.error("DB 저장 오류:", err);
+                showToast("구글 시트 저장 중 통신 오류가 발생했습니다.", "error");
             }
         }
 
@@ -3107,6 +3121,10 @@
                     if (GAS_URL) {
                         const res = await fetch(GAS_URL, {
                             method: "POST",
+                            redirect: "follow",
+                            headers: {
+                                "Content-Type": "text/plain;charset=utf-8"
+                            },
                             body: JSON.stringify({
                                 action: "upload_mp3",
                                 fileName: uploadFileName,
